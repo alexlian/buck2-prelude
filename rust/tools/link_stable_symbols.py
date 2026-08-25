@@ -77,6 +77,10 @@ def replace_symbols_object(args: list[str], symbols: str, stable: str) -> list[s
 
 def main() -> int:
     linker, *args = sys.argv[1:]
+    # A `.bat` linker (the msvc toolchain's wrapper) is run through `cmd /c`,
+    # which rejects a `/`-separated path; spell it natively.
+    if os.name == "nt":
+        linker = os.path.normpath(linker)
 
     expanded = expand_args(args)
     output = find_output(expanded)
