@@ -206,6 +206,21 @@ def _create_content_based_dist(
 
     return make_content_based_dist(ctx, name, exe, copies = copies, symlinks = symlinks)
 
+# `rust.test_wrapper`: a target whose RunInfo every rust_test command runs under.
+_TEST_WRAPPER = read_root_config("rust", "test_wrapper", None)
+
+def _wrapped_test_command(ctx: AnalysisContext, args: cmd_args) -> cmd_args:
+    """The test command, run under `rust.test_wrapper` when that config names one.
+
+    The wrapper receives the test binary and its arguments as its own argv and
+    must pass their output and exit status through; it lets a runner that only
+    times a test (buck2's reports wall) read what the process tree spent.
+    """
+    wrapper = ctx.attrs._test_wrapper
+    if wrapper == None:
+        return args
+    return cmd_args(wrapper[RunInfo], args)
+
 def _native_test_info(
     ctx: AnalysisContext,
     args: cmd_args,
@@ -216,7 +231,7 @@ def _native_test_info(
         ctx,
         ExternalRunnerTestInfo(
             type = "rust",
-            command = [args],
+            command = [_wrapped_test_command(ctx, args)],
             env = ctx.attrs.env | ctx.attrs.run_env,
             labels = ctx.attrs.labels,
             contacts = ctx.attrs.contacts,
@@ -1214,6 +1229,9 @@ rust_test = prelude_rule(
         | {
             "build_info_as_shared_library": attrs.bool(default = True),
             "_gen_build_info": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
+            # A program every test command runs under, named by `rust.test_wrapper`;
+            # unset, the test binary runs as itself.
+            "_test_wrapper": attrs.exec_dep(providers = [RunInfo], default = _TEST_WRAPPER) if _TEST_WRAPPER else attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
             "_generated_build_info_args": attrs.list(attrs.arg(), default = []),
             "_generated_build_info_data": attrs.option(attrs.source(), default = None),
             "_generated_build_info_enabled": attrs.bool(default = False),
